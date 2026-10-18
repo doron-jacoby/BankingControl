@@ -607,8 +607,8 @@ def _installment(row: dict[str, Any]) -> tuple[int, int] | None:
 
 
 def _bit_transfer_merchant(value: str) -> bool:
-    # Financy never returns a Bit counterparty name; these are the user's
-    # recurring Bit payments to Noa.
+    # Financy never returns a Bit counterparty name; the user's recurring
+    # Bit payments are shopping.
     return value.strip().upper() == "BIT"
 
 
@@ -1183,6 +1183,44 @@ def _hebrew_month_label(month_key: str) -> str:
     return f"{HEBREW_MONTHS[int(month)]} {year}"
 
 
+def _category_totals(
+    records: Sequence[dict[str, Any]], rules: Sequence[LiveTagRule]
+) -> dict[str, dict[str, Any]]:
+    """Identified spending by report category, per currency."""
+    totals: dict[str, dict[str, Any]] = {}
+    # Mirrors summarize()'s precision sizing so wide-range amounts still add
+    # exactly, without rounding at Decimal's ambient default context.
+    with localcontext() as context:
+        context.prec = 400 + len(str(len(records)))
+        for record in records:
+            entry = totals.setdefault(
+                record["currency"], {"total": Decimal(0), "categories": {}}
+            )
+            amount = Decimal(record["amount"]) if record["amount"] is not None else None
+            rule = resolve_rule(record, rules)
+            reason, included = _reconcile_reason(
+                record, amount, rule.tag if rule else None
+            )
+            if not included or reason == "income":
+                continue
+            assert amount is not None
+            bucket = (rule and rule.general_category) or _general_category(
+                record["category"],
+                record["subcategory"],
+                record.get("merchant_country", ""),
+                record.get("merchant", ""),
+            )
+            entry["categories"][bucket] = entry["categories"].get(
+                bucket, Decimal(0)
+            ) - amount
+            entry["total"] -= amount
+        for entry in totals.values():
+            entry["total_excluding_travel"] = entry["total"] - entry["categories"].get(
+                GENERAL_CATEGORIES[-1][0], Decimal(0)
+            )
+    return totals
+
+
 def general_category_trend(
     snapshot: dict[str, Any], rules: Sequence[LiveTagRule] = (), months: int = 12
 ) -> dict[str, Any]:
@@ -1209,43 +1247,131 @@ def general_category_trend(
         )
     currencies = sorted({r["currency"] for r in snapshot["records"]})
     totals: dict[str, dict[str, dict[str, Any]]] = {
-        currency: {key: {"total": Decimal(0), "categories": {}} for key in keys}
+        currency: {
+            key: {
+                "total": Decimal(0),
+                "categories": {},
+                "total_excluding_travel": Decimal(0),
+            }
+            for key in keys
+        }
         for currency in currencies
     }
     for key in keys:
         records = [r for r in snapshot["records"] if r["day"].startswith(key + "-")]
-        # Mirrors summarize()'s precision sizing so wide-range amounts still add
-        # exactly, without rounding at Decimal's ambient default context.
-        with localcontext() as context:
-            context.prec = 400 + len(str(len(records)))
-            for record in records:
-                amount = (
-                    Decimal(record["amount"]) if record["amount"] is not None else None
-                )
-                rule = resolve_rule(record, rules)
-                reason, included = _reconcile_reason(
-                    record, amount, rule.tag if rule else None
-                )
-                if not included or reason == "income":
-                    continue
-                assert amount is not None
-                bucket = (rule and rule.general_category) or _general_category(
+        for currency, entry in _category_totals(records, rules).items():
+            totals[currency][key] = entry
+    return {"months": keys, "currencies": totals, "coverage": coverage}
+
+
+def month_review(
+    snapshot: dict[str, Any],
+    month: str | None = None,
+    rules: Sequence[LiveTagRule] = (),
+    labels: Sequence[LiveLabelRule] = (),
+) -> dict[str, Any]:
+    """Everything a month-end check must look at, with IDs for tagging.
+
+    Defaults to the last completed month. Amounts stay in source currencies.
+    """
+    info = snapshot["info"]
+    month = month or _latest_reviewable_month(info)
+    if not re.fullmatch(r"\d{4}-\d{2}", month):
+        raise ValueError("Expected YYYY-MM")
+    first = date.fromisoformat(month + "-01")
+    last = first.replace(day=calendar.monthrange(first.year, first.month)[1])
+    start, end = (
+        date.fromisoformat(info["date_from"]),
+        date.fromisoformat(info["date_to"]),
+    )
+    if last < start or first > end:
+        raise ValueError("Month outside imported snapshot")
+    previous_key = _previous_month_key(first)
+    records = [r for r in snapshot["records"] if r["day"].startswith(month + "-")]
+    history = [r for r in snapshot["records"] if r["day"] < month + "-01"]
+    seen = {r.get("merchant") for r in history if r.get("merchant")}
+
+    def describe(record: dict[str, Any]) -> dict[str, Any]:
+        return {
+            "id": record["id"],
+            "account_id": record["account_id"],
+            "account_type": record["account_type"],
+            "day": record["day"],
+            "amount": record["amount"],
+            "currency": record["currency"],
+            "name": record.get("merchant")
+            or record.get("recipient_name")
+            or record.get("sender_name")
+            or resolve_label(record, labels)
+            or "",
+            "category": record["category"],
+            "subcategory": record["subcategory"],
+            "transfer_type": record.get("transfer_type"),
+        }
+
+    new_merchants: dict[str, dict[str, Any]] = {}
+    for record in records:
+        merchant = record.get("merchant")
+        amount = _included_debit(record, rules)
+        if not merchant or merchant in seen or amount is None:
+            continue
+        rule = resolve_rule(record, rules)
+        entry = new_merchants.setdefault(
+            merchant,
+            {
+                "merchant": merchant,
+                "category": record["category"],
+                "subcategory": record["subcategory"],
+                "report_category": (rule and rule.general_category)
+                or _general_category(
                     record["category"],
                     record["subcategory"],
                     record.get("merchant_country", ""),
-                    record.get("merchant", ""),
-                )
-                month_entry = totals[record["currency"]][key]
-                month_entry["categories"][bucket] = (
-                    month_entry["categories"].get(bucket, Decimal(0)) - amount
-                )
-                month_entry["total"] -= amount
-            for currency in currencies:
-                month_entry = totals[currency][key]
-                month_entry["total_excluding_travel"] = month_entry["total"] - (
-                    month_entry["categories"].get(GENERAL_CATEGORIES[-1][0], Decimal(0))
-                )
-    return {"months": keys, "currencies": totals, "coverage": coverage}
+                    merchant,
+                ),
+                "count": 0,
+                "totals": {},
+            },
+        )
+        entry["count"] += 1
+        entry["totals"][record["currency"]] = (
+            entry["totals"].get(record["currency"], Decimal(0)) - amount
+        )
+    warnings = []
+    # Older code synced card rows without their billing date, which silently
+    # disables reconcile and double counts every settlement.
+    if any(
+        r["account_type"] == "credit_card" and "charge_day" not in r
+        for r in snapshot["records"]
+    ):
+        warnings.append("card rows lack charge_day: re-sync with this checkout")
+    return {
+        "month": month,
+        "coverage": "full" if start <= first and end >= last else "partial",
+        "snapshot_to": info["date_to"],
+        "warnings": warnings,
+        "card_settlements_to_reconcile": len(
+            card_settlement_matches(snapshot["records"], rules)
+        ),
+        "spending": _category_totals(records, rules),
+        "previous_month": {
+            "month": previous_key,
+            "spending": _category_totals(
+                [r for r in history if r["day"].startswith(previous_key + "-")], rules
+            ),
+        },
+        "to_review": [
+            describe(item)
+            | {
+                "reasons": item["reasons"],
+                "reasons_he": [REASON_LABELS_HE[r] for r in item["reasons"]],
+            }
+            for item in _flag_debits(records, rules, history)
+        ],
+        "new_merchants": sorted(
+            new_merchants.values(), key=lambda item: item["merchant"]
+        ),
+    }
 
 
 def _included_debit(

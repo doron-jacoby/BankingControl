@@ -36,6 +36,7 @@ from finance.live import (
     load_label_rules,
     load_snapshot,
     load_tag_rules,
+    month_review,
     recurring_merchants,
     report_html,
     resolve_label,
@@ -1388,6 +1389,56 @@ class ReportRegressionTests(unittest.TestCase):
             )
             | info,
         }
+
+    def test_month_review_lists_open_items_new_merchants_and_spending(self) -> None:
+        snapshot = self.snapshot(
+            [
+                self.record("old", day="2026-07-03", merchant="Known Shop"),
+                self.record("known", merchant="Known Shop", amount="-50"),
+                self.record("new", merchant="New Shop", amount="-30"),
+                self.record(
+                    "transfer",
+                    category="TRANSFER",
+                    subcategory="OUTGOING",
+                    amount="-1000",
+                    recipient_name="Payee",
+                ),
+                self.record(
+                    "tagged",
+                    category="TRANSFER",
+                    subcategory="OUTGOING",
+                    amount="-400",
+                    recipient_name="Known Payee",
+                ),
+            ]
+        )
+        rules = [
+            LiveTagRule(
+                tag="expense",
+                account_id="account-1",
+                record_id="tagged",
+                general_category="אחר",
+            )
+        ]
+        review = month_review(snapshot, rules=rules)
+        self.assertEqual(review["month"], "2026-08")
+        self.assertEqual(review["coverage"], "full")
+        self.assertEqual(review["previous_month"]["month"], "2026-07")
+        self.assertEqual(review["warnings"], [])
+        spending = review["spending"]["ILS"]
+        self.assertEqual(spending["total"], Decimal("480"))
+        self.assertEqual(spending["categories"]["אחר"], Decimal("400"))
+        open_items = {item["id"]: item for item in review["to_review"]}
+        self.assertEqual(open_items["transfer"]["name"], "Payee")
+        self.assertIn("unresolved_transfer", open_items["transfer"]["reasons"])
+        self.assertNotIn("tagged", open_items)
+        self.assertEqual(
+            [item["merchant"] for item in review["new_merchants"]], ["New Shop"]
+        )
+        with self.assertRaises(ValueError):
+            month_review(snapshot, "2024-01")
+        old_sync = self.snapshot([self.record("card", account_type="credit_card")])
+        self.assertTrue(month_review(old_sync)["warnings"])
 
     def test_review_amount_count_and_monthly_average(self) -> None:
         snapshot = self.snapshot(

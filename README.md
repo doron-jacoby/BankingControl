@@ -214,6 +214,14 @@ awaiting review may be in the group, uncounted debits may not.
 `finance report` prints `card_settlements_to_reconcile`, so run the command
 after each sync while that number is above zero.
 
+`finance review [YYYY-MM]` lists what a month-end check has to look at, for
+the last completed month by default: coverage, settlements still to reconcile,
+spending by category against the previous month, the movements awaiting review
+(with the record and account IDs a tag rule needs) and merchants seen for the
+first time. The monthly routine that uses it, from sync to report and recording
+decisions, is the `month-end` Claude Code skill in
+[.claude/skills/month-end/SKILL.md](.claude/skills/month-end/SKILL.md).
+
 Use the current month for the bundled demo. Monthly totals are separated by
 currency and use Asia/Jerusalem by default (`monthly --timezone UTC` is also
 supported). See the [synthetic audit report](docs/AUDIT_EXAMPLE.md) for exact

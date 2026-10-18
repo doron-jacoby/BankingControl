@@ -29,6 +29,7 @@ from finance.live import (
     load_label_rules,
     load_snapshot,
     load_tag_rules,
+    month_review,
     save_label_rule,
     save_tag_rule,
     summarize,
@@ -80,6 +81,12 @@ def parser() -> argparse.ArgumentParser:
         "--simple",
         action="store_true",
         help="Short Hebrew monthly spend-by-category trend and flagged charges",
+    )
+    review = commands.add_parser(
+        "review", help="List a month's open items and changes for the month-end check"
+    )
+    review.add_argument(
+        "month", nargs="?", help="YYYY-MM; default: the last completed month"
     )
     reconcile = commands.add_parser(
         "reconcile",
@@ -162,7 +169,7 @@ def main(argv: list[str] | None = None) -> int:
     if not args.demo:
         return live_command(args, path)
     try:
-        if args.command in {"report", "reconcile", "tag", "tags"} or (
+        if args.command in {"report", "review", "reconcile", "tag", "tags"} or (
             args.command == "sync" and (args.start or args.end)
         ):
             emit(
@@ -356,6 +363,7 @@ def live_command(args: argparse.Namespace, path: Path) -> int:
         "sync",
         "monthly",
         "report",
+        "review",
         "reconcile",
         "tag",
         "tags",
@@ -365,7 +373,8 @@ def live_command(args: argparse.Namespace, path: Path) -> int:
         emit(
             {
                 "status": "contract_incomplete",
-                "message": "Use sync, monthly, report, reconcile, tag, tags, label "
+                "message": "Use sync, monthly, report, review, reconcile, tag, tags, "
+                "label "
                 "or labels for "
                 "provisional live analysis. Reconciled expense totals and the live "
                 "worker remain unavailable.",
@@ -379,6 +388,7 @@ def live_command(args: argparse.Namespace, path: Path) -> int:
         elif command in {
             "monthly",
             "report",
+            "review",
             "reconcile",
             "tag",
             "tags",
@@ -460,6 +470,9 @@ def live_command(args: argparse.Namespace, path: Path) -> int:
                     labels = load_label_rules(db)
                 if command == "reconcile":
                     return reconcile_command(args, path, store, snapshot, rules)
+                if command == "review":
+                    emit(month_review(snapshot, args.month, rules, labels))
+                    return 0
                 if command == "monthly":
                     if args.timezone != "Asia/Jerusalem":
                         emit(
