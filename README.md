@@ -66,7 +66,11 @@ only its canonical name is retained. תחנת החוף המנהרה charges are 
 transport (a user-confirmed car wash), despite Financy's FOOD_&_DRINKS/RESTAURANT
 category, and so are all Pango charges, including "מ.תחבורה - פנגו מוביט", which
 Financy files under GOVERNMENT SERVICES. Steam (STEAMGAMES) charges are leisure (games) rather than shopping,
-and US ESTA fees are overseas travel. There is no housing category. Unidentified
+and US ESTA fees are overseas travel. Checking-account fee and debit-interest
+lines that arrive without a merchant ("מסלול מורחב", "השלמת עמלת מינ", "עמלת …",
+"ריבית חובה") keep that line as their name and are bank fees; other checking
+descriptions are still dropped. A card row without a merchant name keeps the
+statement's merchant line from the description instead. There is no housing category. Unidentified
 expenses follow Other and are included in the **total excluding overseas travel**;
 travel is the next column. Unresolved non-expense movements remain separate.
 Flights go to overseas travel; transport with a foreign merchant country goes
@@ -218,7 +222,7 @@ after each sync while that number is above zero.
 the last completed month by default: coverage, settlements still to reconcile,
 spending by category against the previous month, the movements awaiting review
 (with the record and account IDs a tag rule needs) and merchants seen for the
-first time. The monthly routine that uses it, from sync to report and recording
+first time, and every fee and interest charge. The monthly routine that uses it, from sync to report and recording
 decisions, is the `month-end` Claude Code skill in
 [.claude/skills/month-end/SKILL.md](.claude/skills/month-end/SKILL.md).
 

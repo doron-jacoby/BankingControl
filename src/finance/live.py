@@ -565,6 +565,14 @@ def _card_fee_merchant(value: str) -> bool:
     return "דמי כרטיס" in value
 
 
+def _bank_charge_merchant(value: str) -> bool:
+    # Checking-account fees and debit interest ("מסלול מורחב", "השלמת עמלת מינ",
+    # "עמ.העברת מטח", "ריבית חובה") arrive with no merchant and an OTHER label.
+    return bool(
+        re.match(r"\s*(?:עמלת|עמ\.|השלמת עמלת|ריבית חובה|מסלול מורחב|דמי ניהול)", value)
+    )
+
+
 def _car_wash_merchant(value: str) -> bool:
     # Financy files this under FOOD_&_DRINKS/RESTAURANT; it is actually a car wash.
     normalized = " ".join(re.findall(r"[\w]+", value.upper()))
@@ -681,6 +689,15 @@ def normalize(row: dict[str, Any], account_map: dict[str, Account]) -> LiveRecor
             for key in ("initialClean", "description")
         ):
             transfer_type = "ZAHAV"
+        text = description.get("description") if isinstance(description, dict) else None
+        if not merchant and isinstance(text, str):
+            if account.account_type == "credit_card":
+                # Card rows without merchantName (often abroad) still carry the
+                # statement's merchant line; it holds no account details.
+                merchant = text
+            elif _bank_charge_merchant(text):
+                # Only the bank's fee or interest line, never other descriptions.
+                merchant = text
         if isinstance(description, dict) and any(
             isinstance(value, str) and _school_merchant(value)
             for value in description.values()
@@ -1107,7 +1124,11 @@ def _general_category(
 ) -> str:
     if subcategory == "CREDIT_CARD_CHECKING":
         return CARD_EXPENSE_CATEGORY_LABEL
-    if subcategory == "FOREIGN_EXCHANGE" or _card_fee_merchant(merchant):
+    if (
+        subcategory == "FOREIGN_EXCHANGE"
+        or _card_fee_merchant(merchant)
+        or _bank_charge_merchant(merchant)
+    ):
         return BANK_FEES_CATEGORY_LABEL
     if _school_merchant(merchant):
         return "חינוך"
@@ -1309,6 +1330,18 @@ def month_review(
             "transfer_type": record.get("transfer_type"),
         }
 
+    def is_fee(record: dict[str, Any]) -> bool:
+        rule = resolve_rule(record, rules)
+        if rule and rule.tag in {"self_transfer", "investment"}:
+            return False
+        category = (rule and rule.general_category) or _general_category(
+            record["category"],
+            record["subcategory"],
+            record.get("merchant_country", ""),
+            record.get("merchant", ""),
+        )
+        return _is_fee(record) or category == BANK_FEES_CATEGORY_LABEL
+
     new_merchants: dict[str, dict[str, Any]] = {}
     for record in records:
         merchant = record.get("merchant")
@@ -1371,6 +1404,8 @@ def month_review(
         "new_merchants": sorted(
             new_merchants.values(), key=lambda item: item["merchant"]
         ),
+        # Every fee and interest charge, called out in each month-end summary.
+        "fees": [describe(record) for record in records if is_fee(record)],
     }
 
 

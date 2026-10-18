@@ -5,6 +5,7 @@ import subprocess
 import tempfile
 import unittest
 from copy import deepcopy
+from dataclasses import replace
 from datetime import UTC, date, datetime
 from decimal import Decimal
 from pathlib import Path
@@ -272,6 +273,50 @@ class LiveTests(unittest.TestCase):
             with self.assertRaises(FinancyError):
                 self.sync()
             self.assertEqual(load_snapshot(self.path, self.store), snapshot)
+
+    def test_card_row_without_merchant_name_keeps_statement_merchant(self) -> None:
+        account = self.client.list_accounts.return_value[0]
+        self.client.list_accounts.return_value = [
+            replace(account, account_type="credit_card")
+        ]
+        self.client.transaction_rows.return_value = [
+            row(
+                merchantName=None,
+                description={"description": "TST* SEAFOOD 123456789"},
+                category={"main": "UNCATEGORIZED", "sub": "UNCATEGORIZED"},
+            )
+        ]
+        self.sync()
+        snapshot = load_snapshot(self.path, self.store)
+        self.assertEqual(snapshot["records"][0]["merchant"], "TST* SEAFOOD …")
+
+    def test_checking_fee_and_interest_lines_are_bank_fees_other_text_dropped(
+        self,
+    ) -> None:
+        self.client.transaction_rows.return_value = [
+            row(
+                identity,
+                merchantName=None,
+                description={"description": text},
+                category={"main": "INCOMES_EXPENSES", "sub": "OTHER"},
+            )
+            for identity, text in (
+                ("fee", "מסלול מורחב"),
+                ("interest", "ריבית חובה"),
+                ("other", "PRIVATE LINE"),
+            )
+        ]
+        self.sync()
+        snapshot = load_snapshot(self.path, self.store)
+        merchants = {r["id"]: r["merchant"] for r in snapshot["records"]}
+        self.assertEqual(
+            merchants, {"fee": "מסלול מורחב", "interest": "ריבית חובה", "other": ""}
+        )
+        self.assertNotIn("PRIVATE", json.dumps(snapshot))
+        august = general_category_trend(snapshot)["currencies"]["ILS"]["2026-08"]
+        self.assertEqual(august["categories"]["עמלות בנק"], Decimal("39.80"))
+        fees = month_review(snapshot, "2026-08")["fees"]
+        self.assertEqual({f["id"] for f in fees}, {"fee", "interest"})
 
     def test_school_description_becomes_education_without_retaining_private_text(
         self,

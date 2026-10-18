@@ -121,10 +121,14 @@ in the output is above zero, go back to step 3.
 
 1. The month's total, excluding and including overseas travel, against last month,
    and the largest category changes.
-2. What was classified automatically and by which decision.
-3. Numbered questions, one per open item: date, amount, name, and what you think it is.
-4. Open items carried over from earlier months.
-5. Links to the HTML and PDF reports.
+2. **Fees and interest, highlighted in their own section** (the user asked for it):
+   every item in `review`'s `fees` list (bank fees, card fees and their waivers, FX
+   fees, debit interest, minimum-fee top-ups), plus any other charge that looks like
+   one, with date and amount and the month's total.
+3. What was classified automatically and by which decision.
+4. Numbered questions, one per open item: date, amount, name, and what you think it is.
+5. Open items carried over from earlier months.
+6. Links to the HTML and PDF reports.
 
 The last column of the report is a count of review items, not an amount.
 Say so if it appears.
@@ -149,9 +153,13 @@ After the user answers:
   card billing dates. `reconcile` found no matches and the month's card
   settlements were double counted. Re-syncing with the merged code fixed it;
   `review` now warns about it.
-- 2026-10: card charges with no `merchantName` (many abroad) still carry the
-  merchant in the raw `description.description`. They show as לא מזוהה with no
-  name until the snapshot keeps that text.
+- 2026-10: card charges with no `merchantName` (many abroad) carry the merchant
+  in the raw `description.description`; the snapshot now keeps it. Checking-account
+  fee and interest lines are kept too and count as bank fees.
+- 2026-10: foreign-currency spending during a trip is travel, but the USD
+  subscriptions that recur all year are not; check a merchant's months before
+  tagging. A foreign-currency debit with no counterpart may be currency sold to
+  someone (an exchange, not spending); ask.
 - 2026-10 (September): fixes from the previous round sat on five unmerged branches;
   the routine now starts by checking `git branch -r --no-merged origin/main`.
 - 2026-10: the installed runtime's package is older than the checkout. Always run

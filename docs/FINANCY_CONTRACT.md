@@ -99,7 +99,9 @@ non-string names fail validation without replacing the previous snapshot.
 Resync the desired date window to populate names in existing history. Old
 snapshots without this field remain readable. Names never enter sync metadata.
 No transaction descriptions, account numbers, street addresses, whole API payloads
-or credentials are copied into it.
+or credentials are copied into it, except two narrow cases: a card row without a
+merchant name keeps the statement's merchant line, and a checking-account fee or
+debit-interest line keeps that line as its name.
 Each successful sync atomically replaces the snapshot; failed validation leaves
 the old snapshot intact. This avoids accumulating obsolete pending IDs without
 claiming a verified pending/final reconciliation algorithm. It also means that
