@@ -1764,14 +1764,14 @@ class ReportRegressionTests(unittest.TestCase):
 
     def test_category_boundaries_travel_and_subscription_subject(self) -> None:
         cases = [
-            ("HEALTH", "HEALTHCARE", "", "בריאות וביטוח"),
+            ("HEALTH", "HEALTHCARE", "", "בריאות"),
             ("HOME", "RENT", "", "אחר"),
             ("TRANSPORT", "FLIGHTS", "", "טיולים בחו״ל"),
             ("TRANSPORT", "PUBLIC_TRANSPORT", "US", "טיולים בחו״ל"),
             ("TRANSPORT", "CAR_&_FUEL", "IL", "תחבורה בארץ"),
             ("SUBSCRIPTIONS", "INTERNET", "", "אחר"),
             ("SUBSCRIPTIONS", "FITNESS", "", "פנאי"),
-            ("HEALTHCARE", "SUBSCRIPTION", "", "בריאות וביטוח"),
+            ("HEALTHCARE", "SUBSCRIPTION", "", "בריאות"),
             ("SUBSCRIPTIONS", "UNKNOWN", "", "לא מזוהה"),
             ("OTHER", "BARGAIN", "", "אחר"),
             ("OTHER", "OTHER", "", "לא מזוהה"),
@@ -1785,6 +1785,52 @@ class ReportRegressionTests(unittest.TestCase):
                 self.assertEqual(
                     _general_category(category, subcategory, country), expected
                 )
+
+    def test_insurance_is_separate_from_health_without_changing_totals(self) -> None:
+        records = [
+            self.record(
+                "car-policy",
+                category="HOUSEHOLD_&_SERVICES",
+                subcategory="INSURANCE_&_FEES",
+                merchant="ביטוח רכב",
+            ),
+            self.record(
+                "home-policy",
+                category="HOUSEHOLD_&_SERVICES",
+                subcategory="INSURANCE_&_FEES",
+                merchant="ביטוח דירה",
+            ),
+            self.record("medical", category="HEALTH", subcategory="HEALTHCARE"),
+            self.record(
+                "garage",
+                category="TRANSPORT",
+                subcategory="CAR_&_FUEL",
+                merchant="אדיר שירותי רכב",
+            ),
+        ]
+        snapshot = self.snapshot(records)
+        month = general_category_trend(snapshot)["currencies"]["ILS"]["2026-08"]
+        self.assertEqual(
+            month["categories"],
+            {
+                "ביטוח": Decimal(200),
+                "בריאות": Decimal(100),
+                "תחבורה בארץ": Decimal(100),
+            },
+        )
+        self.assertEqual(month["total"], Decimal(400))
+        self.assertEqual(month["total_excluding_travel"], Decimal(400))
+        html = simple_report_html(snapshot)
+        self.assertIn("<th>בריאות</th><th>ביטוח</th>", html)
+        self.assertNotIn("בריאות וביטוח", html)
+        for category, subcategory, expected in (
+            ("HEALTH", "INSURANCE", "ביטוח"),
+            ("INSURANCE", "HEALTHCARE", "ביטוח"),
+            ("TRANSPORT", "CAR_INSURANCE", "ביטוח"),
+            ("INSURANCE", "TRAVEL_INSURANCE", "טיולים בחו״ל"),
+        ):
+            with self.subTest(category=category, subcategory=subcategory):
+                self.assertEqual(_general_category(category, subcategory), expected)
 
     def test_bold_non_travel_total_includes_unidentified_and_precedes_travel(
         self,
