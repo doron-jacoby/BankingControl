@@ -606,6 +606,12 @@ def _installment(row: dict[str, Any]) -> tuple[int, int] | None:
     return (number, total) if total > 1 else None
 
 
+def _bit_transfer_merchant(value: str) -> bool:
+    # Financy never returns a Bit counterparty name; these are the user's
+    # recurring Bit payments to Noa.
+    return value.strip().upper() == "BIT"
+
+
 def normalize(row: dict[str, Any], account_map: dict[str, Account]) -> LiveRecord:
     """Keep only report fields and IDs; discard descriptions and account numbers."""
     try:
@@ -1111,6 +1117,8 @@ def _general_category(
         return "פנאי"
     if _esta_merchant(merchant):
         return GENERAL_CATEGORIES[-1][0]
+    if _bit_transfer_merchant(merchant):
+        return "קניות"
     tokens = _tokens(f"{category} {subcategory}")
     travel_label, travel_words = GENERAL_CATEGORIES[-1]
     transport_words = GENERAL_CATEGORIES[2][1]
