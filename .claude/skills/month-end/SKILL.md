@@ -149,6 +149,9 @@ After the user answers:
 
 ## Lessons
 
+- 2026-10: selecting rules to update by words in their note also caught an
+  unrelated rule whose note mentioned the same payee. Select by the rule's
+  fields (amount, record, category), print the matches and check them before saving.
 - 2026-10 (September): the DB had been synced that day by main's code, without
   card billing dates. `reconcile` found no matches and the month's card
   settlements were double counted. Re-syncing with the merged code fixed it;
