@@ -338,6 +338,18 @@ class LiveTests(unittest.TestCase):
         self.assertEqual(august["categories"]["חינוך"], Decimal("19.90"))
         self.assertNotIn("דיור", simple_report_html(snapshot))
 
+    def test_utilities_are_household_bills(self) -> None:
+        self.client.transaction_rows.return_value = [
+            row(
+                merchantName="חברת החשמל לישראל בע\"מ",
+                category={"main": "HOUSEHOLD_&_SERVICES", "sub": "UTILITIES"},
+            )
+        ]
+        self.sync()
+        snapshot = load_snapshot(self.path, self.store)
+        august = general_category_trend(snapshot)["currencies"]["ILS"]["2026-08"]
+        self.assertEqual(august["categories"], {"הוצאות בית": Decimal("19.90")})
+
     def test_car_wash_merchant_is_domestic_transport_despite_restaurant_category(
         self,
     ) -> None:

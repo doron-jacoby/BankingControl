@@ -54,8 +54,8 @@ A missing/invalid rate stops export and preserves the previous report. Original
 transaction currencies/amounts remain unchanged; conversion uses exact Decimal
 arithmetic before display rounding. Diagnostics retain original currencies.
 
-Categories are food, shopping, domestic transport, education, health/insurance,
-leisure, bank fees, overseas travel, Other and Unidentified. Bank fees include
+Categories are food, shopping, domestic transport, education, health, insurance,
+household bills (Financy's UTILITIES: electricity, water, arnona), leisure, bank fees, overseas travel, Other and Unidentified. Bank fees include
 Financy fee labels and untagged foreign-exchange debits under 100 in the charged
 currency (larger conversions are excluded as investment movements). Card fees
 ("דמי כרטיס") are bank fees, and their waiver credits ("פטור והנחה מדמי כרטיס")

@@ -152,6 +152,7 @@ GENERAL_CATEGORIES: tuple[tuple[str, tuple[str, ...]], ...] = (
         ),
     ),
     ("ביטוח", ("INSURANCE",)),
+    ("הוצאות בית", ("UTILITIES", "ELECTRICITY", "WATER")),
     (
         "פנאי",
         (
