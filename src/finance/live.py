@@ -598,8 +598,25 @@ def _esta_merchant(value: str) -> bool:
 
 def _household_bill_merchant(value: str) -> bool:
     # Tel Aviv arnona and Mei Avivim water bills arrive as UNCATEGORIZED/GOVERNMENT
-    # SERVICES; like other utilities they are household bills.
-    return "ארנונה" in value or "מי אביבים" in value
+    # SERVICES and Cellcom as COMMUNICATIONS; like other utilities they are
+    # household bills.
+    return "ארנונה" in value or "מי אביבים" in value or "סלקום" in value
+
+
+def _paybox_merchant(value: str) -> bool:
+    # Card PAYBOX payments arrive as FINANCE/FINANCE_OTHER; the user says they
+    # are mostly leisure. The weekly piano lessons have their own tag rule.
+    return "PAYBOX" in value.upper()
+
+
+def _mamanet_merchant(value: str) -> bool:
+    # The Mamanet netball league arrives as CHARITY or UNCATEGORIZED; it is a sport.
+    return "מאמאנט" in value
+
+
+def _health_research_merchant(value: str) -> bool:
+    # Filed as GOVERNMENT SERVICES; it is a health-services provider.
+    return "קרן מחקרים ושירותי בריאות" in " ".join(value.split())
 
 
 def _iso_day(value: object) -> str:
@@ -1147,6 +1164,12 @@ def _general_category(
         return GENERAL_CATEGORIES[-1][0]
     if _household_bill_merchant(merchant):
         return "הוצאות בית"
+    if _mamanet_merchant(merchant):
+        return "פנאי"
+    if _health_research_merchant(merchant):
+        return "בריאות"
+    if _paybox_merchant(merchant):
+        return "פנאי"
     if _bit_transfer_merchant(merchant):
         return "קניות"
     tokens = _tokens(f"{category} {subcategory}")

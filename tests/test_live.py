@@ -396,7 +396,7 @@ class LiveTests(unittest.TestCase):
         self.assertEqual(august["categories"]["טיולים בחו״ל"], Decimal("19.90"))
         self.assertNotIn("קניות", august["categories"])
 
-    def test_arnona_and_water_bills_are_household_costs(self) -> None:
+    def test_arnona_water_and_cellcom_bills_are_household_costs(self) -> None:
         self.client.transaction_rows.return_value = [
             row(
                 merchantName="עיריית תל אביב-יפו-ארנונה",
@@ -407,12 +407,48 @@ class LiveTests(unittest.TestCase):
                 merchantName="מי אביבים חיוב תקופתי",
                 category={"main": "UNCATEGORIZED", "sub": "GOVERNMENT SERVICES"},
             ),
+            row(
+                "three",
+                merchantName='סלקום ישראל בע"מ',
+                category={"main": "HOUSEHOLD_&_SERVICES", "sub": "COMMUNICATIONS"},
+            ),
         ]
         self.sync()
         snapshot = load_snapshot(self.path, self.store)
         august = general_category_trend(snapshot)["currencies"]["ILS"]["2026-08"]
-        self.assertEqual(august["categories"]["הוצאות בית"], Decimal("39.80"))
+        self.assertEqual(august["categories"]["הוצאות בית"], Decimal("59.70"))
         self.assertNotIn("לא מזוהה", august["categories"])
+
+    def test_paybox_card_payments_are_leisure(self) -> None:
+        self.client.transaction_rows.return_value = [
+            row(
+                merchantName="PAYBOX tel aviv IL",
+                category={"main": "FINANCE", "sub": "FINANCE_OTHER"},
+            )
+        ]
+        self.sync()
+        snapshot = load_snapshot(self.path, self.store)
+        august = general_category_trend(snapshot)["currencies"]["ILS"]["2026-08"]
+        self.assertEqual(august["categories"], {"פנאי": Decimal("19.90")})
+
+    def test_mamanet_is_leisure_and_health_research_fund_is_health(self) -> None:
+        self.client.transaction_rows.return_value = [
+            row(
+                merchantName="מאמאנט ליגת אמהות לכדורשת",
+                category={"main": "OTHER", "sub": "CHARITY"},
+            ),
+            row(
+                "two",
+                merchantName="קרן מחקרים ושירותי בריאות",
+                category={"main": "UNCATEGORIZED", "sub": "GOVERNMENT SERVICES"},
+            ),
+        ]
+        self.sync()
+        snapshot = load_snapshot(self.path, self.store)
+        august = general_category_trend(snapshot)["currencies"]["ILS"]["2026-08"]
+        self.assertEqual(
+            august["categories"], {"פנאי": Decimal("19.90"), "בריאות": Decimal("19.90")}
+        )
 
     def test_cli_uses_frozen_rates_after_resync_and_retains_report_on_failure(
         self,

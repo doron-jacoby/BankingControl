@@ -67,7 +67,7 @@ transport (a user-confirmed car wash), despite Financy's FOOD_&_DRINKS/RESTAURAN
 category, and so are all Pango charges, including "מ.תחבורה - פנגו מוביט", which
 Financy files under GOVERNMENT SERVICES. Steam (STEAMGAMES) charges are leisure (games) rather than shopping,
 and US ESTA fees are overseas travel. Tel Aviv arnona and Mei Avivim water bills, which
-Financy files under GOVERNMENT SERVICES, are household costs (הוצאות בית). Checking-account fee and debit-interest
+Financy files under GOVERNMENT SERVICES, and Cellcom bills are household costs (הוצאות בית). Card PAYBOX payments are leisure (פנאי). The Mamanet netball league is leisure, and "קרן מחקרים ושירותי בריאות" is health. Checking-account fee and debit-interest
 lines that arrive without a merchant ("מסלול מורחב", "השלמת עמלת מינ", "עמלת …",
 "ריבית חובה") keep that line as their name and are bank fees; other checking
 descriptions are still dropped. A card row without a merchant name keeps the
