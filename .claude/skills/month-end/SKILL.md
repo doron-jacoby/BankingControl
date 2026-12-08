@@ -64,7 +64,9 @@ fin review YYYY-MM > .context/review-YYYY-MM.json   # omit the month for the las
 ```
 
 It lists `warnings` (must be empty), `coverage` (must be `full`),
-`card_settlements_to_reconcile`,
+`card_settlements_to_reconcile`, `possible_duplicates` (card batches Financy
+listed twice; exclude each later copy as `self_transfer` with a priority above
+any category rule on it, after checking that only one settlement was paid),
 spending per currency and category against the previous month, `to_review`
 (each item with id, account_id, name and reasons) and `new_merchants`.
 
@@ -149,6 +151,14 @@ After the user answers:
 
 ## Lessons
 
+- 2026-12 (October and November in one run): the last sync was seven weeks
+  old, so check `finance status` first and close every month since the last
+  run. Financy listed a whole debit-card batch twice, with billing days a day
+  apart, and the bank paid it once; with the settlement it counted three
+  times. `review` now reports such batches in `possible_duplicates`.
+- 2026-12: when a trip spans two months, apply the foreign-currency-is-travel
+  decision to the trip days in the next month too, skipping the year-round
+  subscriptions.
 - 2026-10: selecting rules to update by words in their note also caught an
   unrelated rule whose note mentioned the same payee. Select by the rule's
   fields (amount, record, category), print the matches and check them before saving.

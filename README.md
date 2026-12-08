@@ -66,7 +66,8 @@ only its canonical name is retained. תחנת החוף המנהרה charges are 
 transport (a user-confirmed car wash), despite Financy's FOOD_&_DRINKS/RESTAURANT
 category, and so are all Pango charges, including "מ.תחבורה - פנגו מוביט", which
 Financy files under GOVERNMENT SERVICES. Steam (STEAMGAMES) charges are leisure (games) rather than shopping,
-and US ESTA fees are overseas travel. Checking-account fee and debit-interest
+and US ESTA fees are overseas travel. Tel Aviv arnona and Mei Avivim water bills, which
+Financy files under GOVERNMENT SERVICES, are household costs (הוצאות בית). Checking-account fee and debit-interest
 lines that arrive without a merchant ("מסלול מורחב", "השלמת עמלת מינ", "עמלת …",
 "ריבית חובה") keep that line as their name and are bank fees; other checking
 descriptions are still dropped. A card row without a merchant name keeps the

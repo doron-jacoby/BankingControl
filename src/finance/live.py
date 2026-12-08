@@ -596,6 +596,12 @@ def _esta_merchant(value: str) -> bool:
     return "ESTA" in re.findall(r"[\w]+", value.upper())
 
 
+def _household_bill_merchant(value: str) -> bool:
+    # Tel Aviv arnona and Mei Avivim water bills arrive as UNCATEGORIZED/GOVERNMENT
+    # SERVICES; like other utilities they are household bills.
+    return "ארנונה" in value or "מי אביבים" in value
+
+
 def _iso_day(value: object) -> str:
     if not isinstance(value, str) or not re.fullmatch(r"\d{4}-\d{2}-\d{2}", value):
         raise ValueError
@@ -1139,6 +1145,8 @@ def _general_category(
         return "פנאי"
     if _esta_merchant(merchant):
         return GENERAL_CATEGORIES[-1][0]
+    if _household_bill_merchant(merchant):
+        return "הוצאות בית"
     if _bit_transfer_merchant(merchant):
         return "קניות"
     tokens = _tokens(f"{category} {subcategory}")
@@ -1286,6 +1294,61 @@ def general_category_trend(
     return {"months": keys, "currencies": totals, "coverage": coverage}
 
 
+def duplicate_card_charges(
+    records: Sequence[dict[str, Any]], rules: Sequence[LiveTagRule] = ()
+) -> list[tuple[dict[str, Any], dict[str, Any]]]:
+    """Counted card charges that Financy lists twice, as a whole billing batch.
+
+    Two billing days on one card whose counted charges match exactly (purchase
+    day, merchant, amount) are one batch reported twice; a single identical
+    charge on another billing day (a second bus ride) is not. Returns
+    (first, later copy) pairs.
+    """
+    batches: dict[tuple[str, str, str], list[dict[str, Any]]] = {}
+    for record in records:
+        if (
+            record["account_type"] != "credit_card"
+            or not record.get("charge_day")
+            or record["amount"] is None
+        ):
+            continue
+        amount = Decimal(record["amount"])
+        if amount >= 0 or not _reconcile_reason(
+            record, amount, resolve_tag(record, rules)
+        )[1]:
+            continue
+        key = (record["account_id"], record["currency"], record["charge_day"])
+        batches.setdefault(key, []).append(record)
+
+    def signature(batch: list[dict[str, Any]]) -> tuple[tuple[str, str, str], ...]:
+        return tuple(
+            sorted(
+                (r["day"], r.get("merchant", ""), str(Decimal(r["amount"])))
+                for r in batch
+            )
+        )
+
+    def ordered(batch: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        return sorted(
+            batch,
+            key=lambda r: (r["day"], r.get("merchant", ""), Decimal(r["amount"]), r["id"]),
+        )
+
+    seen: dict[tuple[str, str, tuple[tuple[str, str, str], ...]], str] = {}
+    pairs = []
+    for account, currency, charge_day in sorted(batches):
+        batch = batches[(account, currency, charge_day)]
+        if len(batch) < 2:
+            continue
+        mark = (account, currency, signature(batch))
+        if mark in seen:
+            first = batches[(account, currency, seen[mark])]
+            pairs.extend(zip(ordered(first), ordered(batch)))
+        else:
+            seen[mark] = charge_day
+    return sorted(pairs, key=lambda pair: (pair[1]["day"], pair[1]["id"]))
+
+
 def month_review(
     snapshot: dict[str, Any],
     month: str | None = None,
@@ -1379,6 +1442,16 @@ def month_review(
         for r in snapshot["records"]
     ):
         warnings.append("card rows lack charge_day: re-sync with this checkout")
+    duplicates = [
+        pair
+        for pair in duplicate_card_charges(snapshot["records"], rules)
+        if pair[1]["day"].startswith(month + "-")
+    ]
+    if duplicates:
+        warnings.append(
+            "card charges listed twice with different billing days: "
+            "exclude the later copy (see possible_duplicates)"
+        )
     return {
         "month": month,
         "coverage": "full" if start <= first and end >= last else "partial",
@@ -1387,6 +1460,19 @@ def month_review(
         "card_settlements_to_reconcile": len(
             card_settlement_matches(snapshot["records"], rules)
         ),
+        "possible_duplicates": [
+            {
+                "id": copy["id"],
+                "account_id": copy["account_id"],
+                "day": copy["day"],
+                "amount": copy["amount"],
+                "currency": copy["currency"],
+                "name": copy.get("merchant", ""),
+                "charge_day": copy["charge_day"],
+                "first_copy_charge_day": first["charge_day"],
+            }
+            for first, copy in duplicates
+        ],
         "spending": _category_totals(records, rules),
         "previous_month": {
             "month": previous_key,

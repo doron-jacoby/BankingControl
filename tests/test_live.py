@@ -396,6 +396,24 @@ class LiveTests(unittest.TestCase):
         self.assertEqual(august["categories"]["טיולים בחו״ל"], Decimal("19.90"))
         self.assertNotIn("קניות", august["categories"])
 
+    def test_arnona_and_water_bills_are_household_costs(self) -> None:
+        self.client.transaction_rows.return_value = [
+            row(
+                merchantName="עיריית תל אביב-יפו-ארנונה",
+                category={"main": "UNCATEGORIZED", "sub": "GOVERNMENT SERVICES"},
+            ),
+            row(
+                "two",
+                merchantName="מי אביבים חיוב תקופתי",
+                category={"main": "UNCATEGORIZED", "sub": "GOVERNMENT SERVICES"},
+            ),
+        ]
+        self.sync()
+        snapshot = load_snapshot(self.path, self.store)
+        august = general_category_trend(snapshot)["currencies"]["ILS"]["2026-08"]
+        self.assertEqual(august["categories"]["הוצאות בית"], Decimal("39.80"))
+        self.assertNotIn("לא מזוהה", august["categories"])
+
     def test_cli_uses_frozen_rates_after_resync_and_retains_report_on_failure(
         self,
     ) -> None:
@@ -1496,6 +1514,41 @@ class ReportRegressionTests(unittest.TestCase):
             month_review(snapshot, "2024-01")
         old_sync = self.snapshot([self.record("card", account_type="credit_card")])
         self.assertTrue(month_review(old_sync)["warnings"])
+
+    def test_month_review_flags_card_batch_listed_twice(self) -> None:
+        def card(identity: str, charge_day: str, **updates: Any) -> dict[str, Any]:
+            fields: dict[str, Any] = {
+                "account_type": "credit_card",
+                "merchant": "Outlet",
+                "charge_day": charge_day,
+            }
+            return self.record(identity, **(fields | updates))
+
+        snapshot = self.snapshot(
+            [
+                card("first", "2026-08-12"),
+                card("first-cafe", "2026-08-12", merchant="Cafe", amount="-9"),
+                card("copy", "2026-08-13"),
+                card("copy-cafe", "2026-08-13", merchant="Cafe", amount="-9"),
+                # One more identical ride billed another day is genuine.
+                card("bus-1", "2026-08-20", merchant="Bus", amount="-3"),
+                card("other", "2026-08-20", merchant="Shop", amount="-40"),
+                card("bus-2", "2026-08-21", merchant="Bus", amount="-3"),
+                card("other-2", "2026-08-21", merchant="Shop", amount="-41"),
+            ]
+        )
+        review = month_review(snapshot)
+        self.assertEqual(
+            [(d["id"], d["first_copy_charge_day"]) for d in review["possible_duplicates"]],
+            [("copy", "2026-08-12"), ("copy-cafe", "2026-08-12")],
+        )
+        self.assertEqual(len(review["warnings"]), 1)
+        rules = [
+            LiveTagRule(tag="self_transfer", account_id="account-1", record_id=identity)
+            for identity in ("copy", "copy-cafe")
+        ]
+        review = month_review(snapshot, rules=rules)
+        self.assertEqual((review["possible_duplicates"], review["warnings"]), ([], []))
 
     def test_review_amount_count_and_monthly_average(self) -> None:
         snapshot = self.snapshot(
